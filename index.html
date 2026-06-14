@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AntoMatic — Validación y Confiabilidad de Instrumentos (Simulación)</title>
+<style>
+  :root{
+    --black:#111;
+    --gray:#666;
+    --light:#f2f2f2;
+    --red:#c0392b;
+    --border:#ccc;
+  }
+  *{box-sizing:border-box;}
+  body{
+    font-family: Arial, Helvetica, sans-serif;
+    color:var(--black);
+    max-width:980px;
+    margin:24px auto;
+    padding:0 16px 60px;
+    line-height:1.5;
+    background:#fff;
+  }
+  h1{font-size:1.5rem; border-bottom:3px solid var(--black); padding-bottom:10px; margin-bottom:6px;}
+  h2{font-size:1.15rem; margin-top:36px; border-bottom:1px solid var(--border); padding-bottom:6px;}
+  h3{font-size:1rem; margin-top:18px;}
+  .subtitle{color:var(--gray); font-size:0.9rem; margin-top:0;}
+  .panel{border:1px solid var(--border); padding:18px; margin-bottom:20px;}
+  .grid{display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:0 16px;}
+  @media (max-width:760px){ .grid{grid-template-columns:1fr 1fr;} }
+  label{display:block; font-size:0.8rem; font-weight:bold; margin-bottom:4px;}
+  input{width:100%; padding:7px; border:1px solid var(--border); margin-bottom:14px; font-family:Arial; font-size:0.9rem;}
+  button{
+    background:var(--black); color:#fff; border:none;
+    padding:11px 22px; cursor:pointer; font-family:Arial; font-size:0.9rem;
+    letter-spacing:0.02em;
+  }
+  button:hover{background:#333;}
+  button.secondary{background:#fff; color:var(--black); border:1px solid var(--black); margin-left:10px;}
+  button.secondary:hover{background:var(--light);}
+  table{border-collapse:collapse; width:100%; font-size:0.82rem; margin:10px 0;}
+  th,td{border:1px solid var(--border); padding:5px 8px; text-align:center;}
+  th{background:var(--light); font-weight:bold;}
+  td.left, th.left{text-align:left;}
+  .scroll{max-height:320px; overflow:auto; border:1px solid var(--border);}
+  .scroll table{margin:0;}
+  .red{color:var(--red); font-weight:bold;}
+  .ok{font-weight:bold;}
+  .note{font-size:0.8rem; color:var(--gray); font-style:italic; margin:6px 0 0;}
+  .verdict{padding:18px; border:2px solid var(--black); font-size:1.05rem; text-align:center; margin-top:18px;}
+  .verdict.fail{border-color:var(--red); color:var(--red);}
+  .hidden{display:none;}
+  .suggested{
+    background:var(--light); border:1px dashed var(--gray);
+    padding:12px 14px; margin-top:8px; font-size:0.88rem; white-space:pre-line;
+  }
+  .suggested .lbl{font-weight:bold; display:block; margin-bottom:6px; font-size:0.78rem; letter-spacing:0.04em; text-transform:uppercase; color:var(--gray);}
+  .smallnote{font-size:0.78rem; color:var(--gray);}
+  .top-actions{margin-top:10px;}
+</style>
+</head>
+<body>
+
+<h1>AntoMatic — Simulador para Validación y Confiabilidad de Instrumentos</h1>
+<p class="subtitle">Genera datos aleatorios con estructura interna controlada para ilustrar el proceso de análisis psicométrico (análisis de ítems, fiabilidad, ajuste factorial y validez convergente/discriminante). Los datos NO son reales: sirven como base de ejemplo para redactar las tablas y resultados de un artículo científico.</p>
+
+<div class="panel">
+  <div class="grid">
+    <div>
+      <label>Valor máximo de la escala Likert<br><span class="smallnote">(la escala inicia en 0. Ej: 6 → 0,1,2,3,4,5,6)</span></label>
+      <input id="likertMax" type="number" value="6" min="2" max="10">
+    </div>
+    <div>
+      <label>Tamaño de muestra (n)</label>
+      <input id="sampleN" type="number" value="120" min="30" max="1000">
+    </div>
+    <div>
+      <label>Número de ítems del instrumento</label>
+      <input id="numItems" type="number" value="9" min="4" max="20">
+    </div>
+    <div>
+      <label>Nombre del instrumento nuevo</label>
+      <input id="instName" type="text" value="UWES 6S">
+    </div>
+  </div>
+  <button onclick="procesar()">Generar tabla aleatoria</button>
+  <span class="smallnote" style="margin-left:10px;">Cada clic genera una muestra distinta.</span>
+</div>
+
+<div id="results" class="hidden">
+
+  <h2>1. Características de la muestra (sociodemográficas)</h2>
+  <div id="sampleTableContainer"></div>
+  <div class="suggested" id="sampleText"></div>
+
+  <h2>2. Base de datos simulada</h2>
+  <p class="note">Filas = participantes (n), columnas = ítems del instrumento. Valores en escala Likert 0–<span id="lmaxLabel"></span>.</p>
+  <div class="scroll" id="dataTableContainer"></div>
+  <div class="top-actions">
+    <button class="secondary" onclick="descargarCSV()">Descargar datos (CSV)</button>
+  </div>
+
+  <h2>3. Análisis descriptivo de los ítems</h2>
+  <div id="descTableContainer"></div>
+  <div class="suggested" id="descText"></div>
+
+  <h2>4. Análisis de ítems (homogeneidad y fiabilidad si se elimina el ítem)</h2>
+  <div id="itemTableContainer"></div>
+  <div class="suggested" id="itemText"></div>
+
+  <h2>5. Cargas factoriales y varianza explicada</h2>
+  <div id="loadingsTableContainer"></div>
+  <div class="suggested" id="loadingsText"></div>
+
+  <h2>6. Fiabilidad de la escala</h2>
+  <div id="reliabTableContainer"></div>
+  <div class="suggested" id="reliabText"></div>
+
+  <h2>7. Índices de bondad de ajuste (estructura factorial)</h2>
+  <div id="fitTableContainer"></div>
+  <div class="suggested" id="fitText"></div>
+
+  <h2>8. Validez convergente y discriminante (comparación con otras escalas)</h2>
+  <div id="compTableContainer"></div>
+  <div class="suggested" id="compText"></div>
+
+  <h2>9. Veredicto general</h2>
+  <div id="verdictContainer"></div>
+
+</div>
+
+<script>
+/* ===================== Utilidades estadísticas ===================== */
+
+function randNormal(){
+  let u=0,v=0;
+  while(u===0) u=Math.random();
+  while(v===0) v=Math.random();
+  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+}
+
+function erf(x){
+  const sign = x>=0?1:-1;
+  x=Math.abs(x);
+  const a1=0.254829592, a2=-0.284496736, a3=1.421413741, a4=-1.453152027, a5=1.061405429, p=0.3275911;
+  const t=1/(1+p*x);
+  const y=1-((((a5*t+a4)*t+a3)*t+a2)*t+a1)*t*Math.exp(-x*x);
+  return sign*y;
+}
+
+function normCDF(x){ return 0.5*(1+erf(x/Math.SQRT2)); }
+
+function pearson(x,y){
+  const n=x.length;
+  const mx=x.reduce((a,b)=>a+b,0)/n;
+  const my=y.reduce((a,b)=>a+b,0)/n;
+  let num=0, dx=0, dy=0;
+  for(let i=0;i<n;i++){
+    num+=(x[i]-mx)*(y[i]-my);
+    dx+=(x[i]-mx)**2;
+    dy+=(y[i]-my)**2;
+  }
+  return num/Math.sqrt(dx*dy);
+}
+
+function corrPvalue(r,n){
+  const rr=Math.max(Math.min(r,0.999999),-0.999999);
+  const t=rr*Math.sqrt((n-2)/(1-rr*rr));
+  return 2*(1-normCDF(Math.abs(t)));
+}
+
+function clip(v,lo,hi){ return Math.max(lo, Math.min(hi, v)); }
+
+function colVals(data,j){ return data.map(r=>r[j]); }
+
+function sampleVar(arr){
+  const n=arr.length;
+  const m=arr.reduce((a,b)=>a+b,0)/n;
+  return arr.reduce((a,b)=>a+(b-m)**2,0)/(n-1);
+}
+
+function zscore(arr){
+  const n=arr.length;
+  const m=arr.reduce((a,b)=>a+b,0)/n;
+  const sd=Math.sqrt(sampleVar(arr));
+  return arr.map(v=>(v-m)/sd);
+}
+
+/* ===================== Generación de datos ===================== */
+
+function generateData(n,k,L){
+  const loadings=[];
+  for(let j=0;j<k;j++) loadings.push(0.45+Math.random()*0.35); // 0.45 - 0.80
+  const data=[];
+  for(let i=0;i<n;i++){
+    const theta=randNormal();
+    const row=[];
+    for(let j=0;j<k;j++){
+      const lam=loadings[j];
+      const cont=lam*theta + Math.sqrt(1-lam*lam)*randNormal();
+      let p=normCDF(cont);
+      let cat=Math.floor(p*(L+1));
+      cat=clip(cat,0,L);
+      row.push(cat);
+    }
+    data.push(row);
+  }
+  return {data, loadings};
+}
+
+/* ===================== Estadísticos por ítem ===================== */
+
+function itemStats(data,j){
+  const vals=colVals(data,j);
+  const n=vals.length;
+  const mean=vals.reduce((a,b)=>a+b,0)/n;
+  const sd=Math.sqrt(sampleVar(vals));
+  let skew=0, kurt=0;
+  for(const v of vals){
+    skew += ((v-mean)/sd)**3;
+    kurt += ((v-mean)/sd)**4;
+  }
+  skew/=n;
+  kurt = kurt/n - 3;
+  return {mean, sd, skew, kurt};
+}
+
+/* ===================== Alfa de Cronbach ===================== */
+
+function cronbachAlpha(data){
+  const n=data.length, k=data[0].length;
+  let sumVarItems=0;
+  for(let j=0;j<k;j++) sumVarItems += sampleVar(colVals(data,j));
+  const totals=data.map(r=>r.reduce((a,b)=>a+b,0));
+  const varTotal=sampleVar(totals);
+  const alpha=(k/(k-1))*(1 - sumVarItems/varTotal);
+  return {alpha, totals, varTotal};
+}
+
+function bootstrapAlphaCI(data, reps=200){
+  const n=data.length;
+  const alphas=[];
+  for(let b=0;b<reps;b++){
+    const sample=[];
+    for(let i=0;i<n;i++) sample.push(data[Math.floor(Math.random()*n)]);
+    alphas.push(cronbachAlpha(sample).alpha);
+  }
+  alphas.sort((a,b)=>a-b);
+  return [alphas[Math.floor(0.025*reps)], alphas[Math.floor(0.975*reps)]];
+}
+
+/* ===================== Índices de ajuste (simulado/heurístico) ===================== */
+
+function simulateFit(data,k){
+  const n=data.length;
+  let sumR=0,count=0;
+  for(let a=0;a<k;a++){
+    for(let b=a+1;b<k;b++){
+      sumR+=pearson(colVals(data,a), colVals(data,b));
+      count++;
+    }
+  }
+  const meanR=sumR/count;
+  const df=Math.round((k*(k+1)/2) - 2*k);
+  const misfit=Math.max(0, 0.7 - meanR*2) * 0.5;
+  const chi2=Math.max(1, df*(1+misfit*4) + (Math.random()-0.5)*df*0.3);
+  const cfi=clip(0.985 - misfit*0.6, 0, 0.999);
+  const tli=clip(cfi - 0.01 - Math.random()*0.02, 0, 0.999);
+  const gfi=clip(0.99 - misfit*0.5, 0, 0.999);
+  const rmsea=clip(0.015 + misfit*0.18, 0, 0.30);
+  const rmr=clip(0.02 + misfit*0.12, 0, 0.30);
+  const ratio=chi2/df;
+  let pLabel = ratio>2 ? "p < .001" : (ratio>1 ? "p < .05" : "p > .05");
+  return {meanR, df, chi2, pLabel, cfi, tli, gfi, rmsea, rmr};
+}
+
+/* ===================== Escalas de comparación ficticias ===================== */
+
+function generateComparisonScale(totals, targetR, meanScale, sdScale){
+  const z=zscore(totals);
+  const out=z.map(zi => meanScale + (targetR*zi + Math.sqrt(1-targetR*targetR)*randNormal())*sdScale);
+  const r=pearson(totals, out);
+  return {values:out, r};
+}
+
+/* ===================== Cargas factoriales (PCA 1er componente) y Omega ===================== */
+
+function correlationMatrix(data,k){
+  const R=[];
+  for(let i=0;i<k;i++){
+    R.push([]);
+    for(let j=0;j<k;j++) R[i].push(i===j?1:pearson(colVals(data,i),colVals(data,j)));
+  }
+  return R;
+}
+
+function powerIteration(R,k,iters=300){
+  let v=new Array(k).fill(1/Math.sqrt(k));
+  let eigenvalue=0;
+  for(let it=0;it<iters;it++){
+    const w=new Array(k).fill(0);
+    for(let i=0;i<k;i++) for(let j=0;j<k;j++) w[i]+=R[i][j]*v[j];
+    const norm=Math.sqrt(w.reduce((a,b)=>a+b*b,0));
+    for(let i=0;i<k;i++) v[i]=w[i]/norm;
+    eigenvalue=norm;
+  }
+  return {eigenvector:v, eigenvalue};
+}
+
+function omegaMcDonald(loadings){
+  const sumL=loadings.reduce((a,b)=>a+b,0);
+  const sumErr=loadings.reduce((a,b)=>a+(1-b*b),0);
+  return (sumL*sumL)/((sumL*sumL)+sumErr);
+}
+
+
+/* ===================== Estado global para CSV ===================== */
+let LAST_DATA=null, LAST_NAME="instrumento";
+
+/* ===================== Render principal ===================== */
+
+function procesar(){
+  const L=clip(parseInt(document.getElementById('likertMax').value)||6, 2, 10);
+  const n=clip(parseInt(document.getElementById('sampleN').value)||120, 30, 1000);
+  const k=clip(parseInt(document.getElementById('numItems').value)||9, 4, 20);
+  const name=(document.getElementById('instName').value || 'Instrumento Nuevo').trim();
+
+  document.getElementById('likertMax').value=L;
+  document.getElementById('sampleN').value=n;
+  document.getElementById('numItems').value=k;
+  document.getElementById('lmaxLabel').textContent=L;
+
+  const {data}=generateData(n,k,L);
+  LAST_DATA=data; LAST_NAME=name;
+
+  renderSampleCharacteristics(n);
+  renderDataTable(data,n,k);
+  renderDescriptives(data,k);
+  renderItemAnalysis(data,k);
+  const loadings=renderLoadingsAndOmega(data,k);
+  const omega=omegaMcDonald(loadings);
+  const rel=cronbachAlpha(data);
+  const ci=bootstrapAlphaCI(data,200);
+  renderReliability(rel, ci, name, k, omega);
+  const fit=simulateFit(data,k);
+  renderFit(fit, k);
+  const compA=generateComparisonScale(rel.totals, 0.40+Math.random()*0.25, 20.0, 4.0);
+  const compB=generateComparisonScale(rel.totals, -(0.30+Math.random()*0.30), 40.0, 6.0);
+  renderComparison(rel.totals, compA, compB, name, n);
+  renderVerdict(rel.alpha, omega, fit);
+
+  document.getElementById('results').classList.remove('hidden');
+}
+
+/* ----- 1. Características de la muestra (sociodemográficas) ----- */
+function randomSplit(n, parts){
+  const weights = parts.map(()=>0.5+Math.random());
+  const sum = weights.reduce((a,b)=>a+b,0);
+  const counts = weights.map(w=>Math.round(n*w/sum));
+  const diff = n - counts.reduce((a,b)=>a+b,0);
+  counts[counts.length-1]+=diff;
+  return counts;
+}
+
+function renderSampleCharacteristics(n){
+  const sexoCounts = randomSplit(n, [0,1]);
+  const edadCounts = randomSplit(n, [0,1]);
+  const grupoLabels = ['Administración','Ingeniería','Ciencias de la Salud','Humanidades'];
+  const grupoCounts = randomSplit(n, grupoLabels);
+
+  let html='<table><thead><tr><th class="left">Características</th><th class="left">Categoría</th><th>n</th><th>%</th></tr></thead><tbody>';
+  html+=`<tr><td class="left" rowspan="2">Sexo</td><td class="left">Femenino</td><td>${sexoCounts[0]}</td><td>${(sexoCounts[0]/n*100).toFixed(1)}</td></tr>`;
+  html+=`<tr><td class="left">Masculino</td><td>${sexoCounts[1]}</td><td>${(sexoCounts[1]/n*100).toFixed(1)}</td></tr>`;
+  html+=`<tr><td class="left" rowspan="2">Edad</td><td class="left">18 – 22 años</td><td>${edadCounts[0]}</td><td>${(edadCounts[0]/n*100).toFixed(1)}</td></tr>`;
+  html+=`<tr><td class="left">23 años o más</td><td>${edadCounts[1]}</td><td>${(edadCounts[1]/n*100).toFixed(1)}</td></tr>`;
+  grupoLabels.forEach((g,i)=>{
+    html+=`<tr>${i===0?`<td class="left" rowspan="${grupoLabels.length}">Grupo / Programa</td>`:''}<td class="left">${g}</td><td>${grupoCounts[i]}</td><td>${(grupoCounts[i]/n*100).toFixed(1)}</td></tr>`;
+  });
+  html+='</tbody></table>';
+  document.getElementById('sampleTableContainer').innerHTML=html;
+
+  const maxIdx=grupoCounts.indexOf(Math.max(...grupoCounts));
+  document.getElementById('sampleText').innerHTML = `<span class="lbl">Texto sugerido para el artículo</span>`+
+    `Participaron ${n} personas, de las cuales el ${(sexoCounts[0]/n*100).toFixed(1)}% fueron mujeres y el ${(sexoCounts[1]/n*100).toFixed(1)}% varones. `+
+    `El ${(edadCounts[0]/n*100).toFixed(1)}% se ubicó en el rango de 18 a 22 años, mientras que el ${(edadCounts[1]/n*100).toFixed(1)}% tenía 23 años o más. `+
+    `En cuanto al grupo o programa de procedencia, la mayor proporción correspondió a ${grupoLabels[maxIdx]} (${(grupoCounts[maxIdx]/n*100).toFixed(1)}%).`;
+}
+
+/* ----- 5. Cargas factoriales (PCA del primer componente) y varianza explicada ----- */
+function renderLoadingsAndOmega(data,k){
+  const R=correlationMatrix(data,k);
+  const {eigenvector,eigenvalue}=powerIteration(R,k);
+  const sign = eigenvector.reduce((a,b)=>a+b,0)>=0 ? 1 : -1;
+  const loadings=eigenvector.map(v=> sign*v*Math.sqrt(eigenvalue));
+  const varExplained=(eigenvalue/k)*100;
+
+  let html='<table><thead><tr><th class="left">Ítem</th><th>Carga factorial estandarizada (λ)</th><th>Criterio</th><th>Resultado</th></tr></thead><tbody>';
+  loadings.forEach((l,j)=>{
+    const ok=l>=0.40;
+    html+=`<tr><td class="left">Ítem ${j+1}</td><td${ok?'':' class="red"'}>${l.toFixed(3)}</td><td>≥ 0.40</td><td${ok?'':' class="red"'}>${ok?'Cumple':'No cumple'}</td></tr>`;
+  });
+  html+='</tbody></table>';
+  html+=`<p class="note">El primer factor (extracción por componentes principales, modelo unifactorial) explica el ${varExplained.toFixed(1)}% de la varianza total de los ítems.</p>`;
+  document.getElementById('loadingsTableContainer').innerHTML=html;
+
+  const weak=loadings.map((l,j)=>({l,j:j+1})).filter(x=>x.l<0.40);
+  let text;
+  if(weak.length===0){
+    text=`Todos los ítems presentaron cargas factoriales superiores a 0.40 en el factor general (rango: ${Math.min(...loadings).toFixed(3)} – ${Math.max(...loadings).toFixed(3)}), explicando el ${varExplained.toFixed(1)}% de la varianza total, lo que respalda la unidimensionalidad del instrumento.`;
+  }else{
+    text=`Los ítems ${weak.map(x=>'Ítem '+x.j).join(', ')} presentaron cargas factoriales inferiores a 0.40 (resaltados en rojo), por lo que se recomienda evaluar su redacción o considerar su eliminación del modelo. En conjunto, el factor general explicó el ${varExplained.toFixed(1)}% de la varianza total.`;
+  }
+  document.getElementById('loadingsText').innerHTML=`<span class="lbl">Texto sugerido para el artículo</span>`+text;
+
+  return loadings;
+}
+
+/* ----- 2. Tabla de datos ----- */
+function renderDataTable(data,n,k){
+  let html='<table><thead><tr><th class="left">N°</th>';
+  for(let j=1;j<=k;j++) html+=`<th>Ítem ${j}</th>`;
+  html+='</tr></thead><tbody>';
+  for(let i=0;i<n;i++){
+    html+=`<tr><td class="left">${i+1}</td>`;
+    for(let j=0;j<k;j++) html+=`<td>${data[i][j]}</td>`;
+    html+='</tr>';
+  }
+  html+='</tbody></table>';
+  document.getElementById('dataTableContainer').innerHTML=html;
+}
+
+/* ----- 3. Descriptivos ----- */
+function renderDescriptives(data,k){
+  const stats=[];
+  for(let j=0;j<k;j++) stats.push(itemStats(data,j));
+
+  let html='<table><thead><tr><th class="left"> </th>';
+  for(let j=1;j<=k;j++) html+=`<th>Ítem ${j}</th>`;
+  html+='</tr></thead><tbody>';
+
+  html+='<tr><td class="left">Media</td>'+stats.map(s=>`<td>${s.mean.toFixed(3)}</td>`).join('')+'</tr>';
+  html+='<tr><td class="left">Desviación estándar</td>'+stats.map(s=>`<td>${s.sd.toFixed(3)}</td>`).join('')+'</tr>';
+  html+='<tr><td class="left">Asimetría</td>'+stats.map(s=>{
+    const flag = Math.abs(s.skew)>1.5 ? ' class="red"' : '';
+    return `<td${flag}>${s.skew.toFixed(3)}</td>`;
+  }).join('')+'</tr>';
+  html+='<tr><td class="left">Curtosis</td>'+stats.map(s=>{
+    const flag = Math.abs(s.kurt)>1.5 ? ' class="red"' : '';
+    return `<td${flag}>${s.kurt.toFixed(3)}</td>`;
+  }).join('')+'</tr>';
+  html+='</tbody></table>';
+  document.getElementById('descTableContainer').innerHTML=html;
+
+  const maxAbsSkewKurt=Math.max(...stats.map(s=>Math.max(Math.abs(s.skew),Math.abs(s.kurt))));
+  const normalidad = maxAbsSkewKurt<=1.5
+    ? "Los valores de asimetría y curtosis de todos los ítems no exceden el rango de ±1.5, lo cual sugiere una distribución aproximadamente normal univariada (Pérez y Medrano, 2010)."
+    : "Algunos ítems (marcados en rojo) presentan valores de asimetría y/o curtosis que exceden el rango de ±1.5, lo cual sugiere desviaciones de la normalidad univariada que conviene reportar y, de ser necesario, considerar métodos de estimación robustos.";
+
+  document.getElementById('descText').innerHTML =
+    `<span class="lbl">Texto sugerido para el artículo</span>`+
+    `La Tabla muestra la media, desviación estándar, asimetría y curtosis de los ${k} ítems del instrumento. `+
+    normalidad;
+}
+
+/* ----- 4. Análisis de ítems (homogeneidad y alfa si se elimina) ----- */
+function renderItemAnalysis(data,k){
+  const totals=data.map(r=>r.reduce((a,b)=>a+b,0));
+  const rows=[];
+  for(let j=0;j<k;j++){
+    const itemVals=colVals(data,j);
+    const restTotals=data.map((r,i)=>totals[i]-r[j]);
+    const r=pearson(itemVals, restTotals);
+    // alpha si se elimina item j
+    const reduced=data.map(row=>row.filter((_,idx)=>idx!==j));
+    const alphaWithout = k>2 ? cronbachAlpha(reduced).alpha : NaN;
+    rows.push({j:j+1, r, alphaWithout});
+  }
+
+  let html='<table><thead><tr><th class="left">Ítem</th><th>Correlación ítem-total corregida</th><th>Alfa si se elimina el ítem</th></tr></thead><tbody>';
+  for(const row of rows){
+    const flag = row.r<0.30 ? ' class="red"' : '';
+    html+=`<tr><td class="left">Ítem ${row.j}</td><td${flag}>${row.r.toFixed(3)}</td><td>${isNaN(row.alphaWithout)?'—':row.alphaWithout.toFixed(3)}</td></tr>`;
+  }
+  html+='</tbody></table>';
+  document.getElementById('itemTableContainer').innerHTML=html;
+
+  const weak=rows.filter(r=>r.r<0.30).map(r=>'Ítem '+r.j);
+  let text;
+  if(weak.length===0){
+    text="Todos los ítems presentan una correlación ítem-total corregida superior a 0.30, lo que evidencia adecuada homogeneidad de la escala; ningún ítem incrementa sustancialmente la fiabilidad si fuese eliminado.";
+  }else{
+    text=`Los ítems ${weak.join(', ')} presentan una correlación ítem-total corregida inferior a 0.30 (resaltados en rojo), lo que sugiere revisar su redacción o pertinencia, ya que su eliminación podría mejorar la consistencia interna de la escala.`;
+  }
+  document.getElementById('itemText').innerHTML = `<span class="lbl">Texto sugerido para el artículo</span>`+text;
+}
+
+/* ----- 6. Fiabilidad ----- */
+function renderReliability(rel, ci, name, k, omega){
+  const flagA = rel.alpha<0.70 ? ' class="red"' : '';
+  const flagO = omega<0.70 ? ' class="red"' : '';
+  const passAll = rel.alpha>=0.70 && omega>=0.70;
+  let html='<table><thead><tr><th class="left">Instrumento</th><th>N° de ítems</th><th>Alfa de Cronbach (α)</th><th>IC 95% de α (bootstrap)</th><th>Omega de McDonald (ω)</th><th>Criterio</th><th>Resultado</th></tr></thead><tbody>';
+  html+=`<tr><td class="left">${name}</td><td>${k}</td><td${flagA}>${rel.alpha.toFixed(3)}</td>`+
+        `<td>[${ci[0].toFixed(3)} – ${ci[1].toFixed(3)}]</td><td${flagO}>${omega.toFixed(3)}</td><td>α y ω ≥ 0.70</td>`+
+        `<td${passAll?'':' class="red"'}>${passAll ? 'Cumple' : 'No cumple'}</td></tr>`;
+  html+='</tbody></table>';
+  document.getElementById('reliabTableContainer').innerHTML=html;
+
+  let interp;
+  const minRel=Math.min(rel.alpha, omega);
+  if(minRel>=0.90) interp="excelente";
+  else if(minRel>=0.80) interp="buena";
+  else if(minRel>=0.70) interp="aceptable";
+  else interp="inadecuada";
+
+  const text = passAll
+    ? `La confiabilidad de ${name} fue estimada mediante el coeficiente Alfa de Cronbach (α = ${rel.alpha.toFixed(3)}, IC 95% = ${ci[0].toFixed(3)} – ${ci[1].toFixed(3)}) y el coeficiente Omega de McDonald (ω = ${omega.toFixed(3)}). Ambos valores superan el criterio de 0.70 sugerido por Nunnally y Bernstein (1994), lo que indica una consistencia interna ${interp}.`
+    : `La confiabilidad de ${name} fue estimada mediante el coeficiente Alfa de Cronbach (α = ${rel.alpha.toFixed(3)}, IC 95% = ${ci[0].toFixed(3)} – ${ci[1].toFixed(3)}) y el coeficiente Omega de McDonald (ω = ${omega.toFixed(3)}). ${rel.alpha<0.70 ? 'El alfa':'El omega'} no alcanza el criterio mínimo de 0.70 sugerido por Nunnally y Bernstein (1994), lo que indica una consistencia interna ${interp} y sugiere revisar la redacción de los ítems o aumentar el número de reactivos por dimensión.`;
+
+  document.getElementById('reliabText').innerHTML = `<span class="lbl">Texto sugerido para el artículo</span>`+text;
+}
+
+/* ----- 7. Índices de ajuste ----- */
+function renderFit(fit,k){
+  if(fit.df<=0){
+    document.getElementById('fitTableContainer').innerHTML =
+      '<p class="red">Con menos de 4 ítems no es posible estimar grados de libertad positivos para un modelo de un factor. Aumente el número de ítems para obtener índices de ajuste.</p>';
+    document.getElementById('fitText').innerHTML='';
+    return;
+  }
+  const criteria=[
+    {name:'χ²/gl', val:(fit.chi2/fit.df), crit:'< 3.00', ok:(fit.chi2/fit.df)<3.00, fmt:v=>v.toFixed(3)},
+    {name:'p', val:fit.pLabel, crit:'—', ok:true, fmt:v=>v, raw:true},
+    {name:'GFI', val:fit.gfi, crit:'≥ 0.90', ok:fit.gfi>=0.90, fmt:v=>v.toFixed(3)},
+    {name:'TLI', val:fit.tli, crit:'≥ 0.90', ok:fit.tli>=0.90, fmt:v=>v.toFixed(3)},
+    {name:'CFI', val:fit.cfi, crit:'≥ 0.90', ok:fit.cfi>=0.90, fmt:v=>v.toFixed(3)},
+    {name:'RMR', val:fit.rmr, crit:'≤ 0.08', ok:fit.rmr<=0.08, fmt:v=>v.toFixed(3)},
+    {name:'RMSEA', val:fit.rmsea, crit:'≤ 0.08', ok:fit.rmsea<=0.08, fmt:v=>v.toFixed(3)},
+  ];
+
+  let html='<table><thead><tr><th class="left">Índice de bondad de ajuste</th><th>Valor obtenido</th><th>Criterio</th><th>Resultado</th></tr></thead><tbody>';
+  html+=`<tr><td class="left">χ² (gl = ${fit.df})</td><td>${fit.chi2.toFixed(3)}</td><td>—</td><td>—</td></tr>`;
+  for(const c of criteria){
+    if(c.name==='χ²/gl' || c.name==='p') continue;
+    const flag = c.ok ? '' : ' class="red"';
+    html+=`<tr><td class="left">${c.name}</td><td${flag}>${c.fmt(c.val)}</td><td>${c.crit}</td><td${flag}>${c.ok?'Cumple':'No cumple'}</td></tr>`;
+  }
+  const ratio=fit.chi2/fit.df;
+  const ratioOk=ratio<3.00;
+  html+=`<tr><td class="left">χ²/gl</td><td${ratioOk?'':' class="red"'}>${ratio.toFixed(3)}</td><td>&lt; 3.00</td><td${ratioOk?'':' class="red"'}>${ratioOk?'Cumple':'No cumple'}</td></tr>`;
+  html+='</tbody></table>';
+  html+='<p class="note">Nota: estos índices se generan de forma heurística a partir de la correlación promedio entre ítems (r̄ = '+fit.meanR.toFixed(3)+'), con fines didácticos. Para el artículo final, estos valores deben obtenerse mediante un Análisis Factorial Confirmatorio real (p. ej., lavaan en R, AMOS, o jamovi/JASP con el módulo SEM).</p>';
+
+  document.getElementById('fitTableContainer').innerHTML=html;
+
+  const failed=criteria.filter(c=>!c.ok && c.name!=='p' && c.name!=='χ²/gl');
+  let text;
+  if(failed.length===0 && ratioOk){
+    text=`El análisis de la estructura interna mediante un modelo de un factor reveló índices de ajuste satisfactorios (χ²/gl = ${ratio.toFixed(2)}; GFI = ${fit.gfi.toFixed(3)}; TLI = ${fit.tli.toFixed(3)}; CFI = ${fit.cfi.toFixed(3)}; RMR = ${fit.rmr.toFixed(3)}; RMSEA = ${fit.rmsea.toFixed(3)}), lo que respalda la validez de constructo del instrumento propuesto.`;
+  }else{
+    const names=failed.map(c=>c.name).join(', ');
+    text=`El análisis de la estructura interna mediante un modelo de un factor mostró índices de ajuste parcialmente satisfactorios. En particular, ${names || 'la razón χ²/gl'} no alcanzó el criterio de referencia, por lo que se recomienda revisar la estructura factorial propuesta (por ejemplo, mediante re-especificación del modelo eliminando ítems con baja carga factorial), de forma similar a lo reportado en estudios previos con escalas tipo UWES.`;
+  }
+  document.getElementById('fitText').innerHTML = `<span class="lbl">Texto sugerido para el artículo</span>`+text;
+}
+
+/* ----- 8. Comparación con otras escalas ----- */
+function renderComparison(totals, compA, compB, name, n){
+  const meanTotal=totals.reduce((a,b)=>a+b,0)/totals.length;
+  const sdTotal=Math.sqrt(sampleVar(totals));
+  const meanA=compA.values.reduce((a,b)=>a+b,0)/compA.values.length;
+  const sdA=Math.sqrt(sampleVar(compA.values));
+  const meanB=compB.values.reduce((a,b)=>a+b,0)/compB.values.length;
+  const sdB=Math.sqrt(sampleVar(compB.values));
+  const rAB=pearson(compA.values, compB.values);
+
+  const pA=corrPvalue(compA.r,n);
+  const pB=corrPvalue(compB.r,n);
+  const pAB=corrPvalue(rAB,n);
+
+  function sig(p){ return p<0.01 ? '**' : (p<0.05 ? '*' : ''); }
+
+  let html='<table><thead><tr><th class="left">Variable</th><th>M</th><th>DE</th><th>1</th><th>2</th></tr></thead><tbody>';
+  html+=`<tr><td class="left">1. ${name}</td><td>${meanTotal.toFixed(2)}</td><td>${sdTotal.toFixed(2)}</td><td>—</td><td>—</td></tr>`;
+  html+=`<tr><td class="left">2. Escala A (convergente)</td><td>${meanA.toFixed(2)}</td><td>${sdA.toFixed(2)}</td><td>${compA.r.toFixed(3)}${sig(pA)}</td><td>—</td></tr>`;
+  html+=`<tr><td class="left">3. Escala B (divergente)</td><td>${meanB.toFixed(2)}</td><td>${sdB.toFixed(2)}</td><td>${compB.r.toFixed(3)}${sig(pB)}</td><td>${rAB.toFixed(3)}${sig(pAB)}</td></tr>`;
+  html+='</tbody></table>';
+  html+='<p class="note">* p &lt; .05; ** p &lt; .01 (aproximación normal). Escala A y Escala B son instrumentos ficticios generados para fines didácticos.</p>';
+  document.getElementById('compTableContainer').innerHTML=html;
+
+  const convOk = compA.r>0.30 && pA<0.05;
+  const discOk = compB.r<-0.20 && pB<0.05;
+
+  let text=`Se observa una correlación ${compA.r>=0 ? 'directa':'inversa'} entre ${name} y la Escala A (r = ${compA.r.toFixed(3)}, p ${pA<0.001?'< .001':'< .05'}), `+
+           `y una correlación ${compB.r>=0?'directa':'inversa'} con la Escala B (r = ${compB.r.toFixed(3)}, p ${pB<0.001?'< .001':'< .05'}). `;
+
+  if(convOk && discOk){
+    text+="Estos resultados son consistentes con lo esperado teóricamente y constituyen evidencias de validez convergente y discriminante del instrumento propuesto.";
+  }else{
+    text+="Si bien se observan asociaciones en la dirección esperada, se recomienda contrastar la magnitud de estas correlaciones con la literatura previa para fortalecer la evidencia de validez convergente y discriminante.";
+  }
+  document.getElementById('compText').innerHTML = `<span class="lbl">Texto sugerido para el artículo</span>`+text;
+}
+
+/* ----- 9. Veredicto ----- */
+function renderVerdict(alpha, omega, fit){
+  const relOk = alpha>=0.70 && omega>=0.70;
+  const fitOk = fit.df>0 ? (fit.cfi>=0.90 && fit.tli>=0.90 && fit.gfi>=0.90 && fit.rmsea<=0.08 && fit.rmr<=0.08) : null;
+
+  let html;
+  if(relOk && (fitOk===true || fitOk===null)){
+    html=`<div class="verdict">✔ Con los datos simulados, el instrumento <b>cumple</b> los criterios mínimos de fiabilidad${fitOk===true?' y de ajuste factorial':''} considerados.<br>`+
+         `Alfa de Cronbach = ${alpha.toFixed(3)} · Omega de McDonald = ${omega.toFixed(3)} ${fitOk===true?` · CFI = ${fit.cfi.toFixed(3)} · RMSEA = ${fit.rmsea.toFixed(3)}`:''}</div>`;
+  }else{
+    const reasons=[];
+    if(!relOk) reasons.push(`la fiabilidad (α = ${alpha.toFixed(3)}, ω = ${omega.toFixed(3)}, criterio ≥ 0.70)`);
+    if(fitOk===false) reasons.push(`los índices de ajuste factorial (CFI = ${fit.cfi.toFixed(3)}, RMSEA = ${fit.rmsea.toFixed(3)})`);
+    html=`<div class="verdict fail">✘ Con los datos simulados, el instrumento <b>NO cumple</b> ${reasons.join(' ni ')}. `+
+         `Se recomienda revisar/eliminar los ítems señalados en rojo y volver a generar la simulación o, en un estudio real, recolectar una nueva muestra piloto.</div>`;
+  }
+  document.getElementById('verdictContainer').innerHTML=html;
+}
+
+/* ----- CSV ----- */
+function descargarCSV(){
+  if(!LAST_DATA) return;
+  const k=LAST_DATA[0].length;
+  let csv='participante,'+Array.from({length:k},(_,j)=>'item'+(j+1)).join(',')+'\n';
+  LAST_DATA.forEach((row,i)=>{
+    csv += (i+1)+','+row.join(',')+'\n';
+  });
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download='datos_simulados_'+LAST_NAME.replace(/\s+/g,'_')+'.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+</script>
+
+</body>
+</html>
